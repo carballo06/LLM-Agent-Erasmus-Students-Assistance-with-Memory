@@ -12,6 +12,7 @@ from database.database import (
     add_preferences,
     update_preferences,
     add_schedule,
+    update_schedule,
     get_schedule,
     delete_schedule,
     check_schedule_conflict
@@ -659,25 +660,217 @@ elif section == "My Schedule":
 
         if schedule:
 
-            for entry in schedule:
+            days = [
+                "Monday", "Tuesday", "Wednesday",
+                "Thursday", "Friday", "Saturday", "Sunday"
+            ]
 
-                with st.expander(
-                    f"{entry['day_of_week']} | "
-                    f"{entry['start_time']} - {entry['end_time']} | "
-                    f"{entry['course_name']}"
-                ):
+            # Display Monday to Friday in five columns
+            weekday_columns = st.columns(5)
 
-                    st.write(f"**Course:** {entry['course_name']}")
-                    st.write(f"**Day:** {entry['day_of_week']}")
-                    st.write(
-                        f"**Time:** {entry['start_time']} - "
-                        f"{entry['end_time']}"
-                    )
-                    st.write(
-                        f"**Classroom:** {entry['classroom'] or 'Not specified'}"
-                    )
+            for i, day in enumerate(days[:5]):
+
+                with weekday_columns[i]:
+
+                    st.markdown(f"### {day}")
+
+                    day_classes = [
+                        entry for entry in schedule
+                        if entry["day_of_week"] == day
+                    ]
+
+                    if day_classes:
+
+                        for entry in day_classes:
+
+                            with st.container(border=True):
+
+                                st.markdown(
+                                    f"**{entry['start_time']} - "
+                                    f"{entry['end_time']}**"
+                                )
+
+                                st.write(entry["course_name"])
+
+                                st.caption(
+                                    f"Room: {entry['classroom'] or 'Not specified'}"
+                                )
+
+                    else:
+                        st.caption("No classes")
+
+            # Display Saturday and Sunday
+            st.divider()
+            weekend_columns = st.columns(2)
+
+            for i, day in enumerate(days[5:]):
+
+                with weekend_columns[i]:
+
+                    st.markdown(f"### {day}")
+
+                    day_classes = [
+                        entry for entry in schedule
+                        if entry["day_of_week"] == day
+                    ]
+
+                    if day_classes:
+
+                        for entry in day_classes:
+
+                            with st.container(border=True):
+
+                                st.markdown(
+                                    f"**{entry['start_time']} - "
+                                    f"{entry['end_time']}**"
+                                )
+
+                                st.write(entry["course_name"])
+
+                                st.caption(
+                                    f"Room: {entry['classroom'] or 'Not specified'}"
+                                )
+
+                    else:
+                        st.caption("No classes")
 
             st.divider()
+
+            # ----------------------------------
+            # EDIT A CLASS
+            # ----------------------------------
+
+            st.divider()
+
+            st.subheader("Edit a timetable entry")
+
+            schedule_ids = [entry["id"] for entry in schedule]
+
+            selected_edit_id = st.selectbox(
+                "Select a class to edit",
+                schedule_ids,
+                format_func=lambda schedule_id: next(
+                    f"{entry['course_name']} - "
+                    f"{entry['day_of_week']} "
+                    f"{entry['start_time']}-{entry['end_time']}"
+                    for entry in schedule
+                    if entry["id"] == schedule_id
+                ),
+                key="edit_schedule_selection"
+            )
+
+            selected_entry = next(
+                entry for entry in schedule
+                if entry["id"] == selected_edit_id
+            )
+
+            with st.form("edit_schedule_form"):
+
+                course_ids = [course["id"] for course in courses]
+
+                course_options = {
+                    course["id"]: course["course_name"]
+                    for course in courses
+                }
+
+                current_course_id = selected_entry["course_id"]
+
+                new_course_id = st.selectbox(
+                    "Course",
+                    course_ids,
+                    index=course_ids.index(current_course_id),
+                    format_func=lambda course_id: course_options[course_id]
+                )
+
+                days = [
+                    "Monday", "Tuesday", "Wednesday",
+                    "Thursday", "Friday", "Saturday", "Sunday"
+                ]
+
+                new_day = st.selectbox(
+                    "Day",
+                    days,
+                    index=days.index(selected_entry["day_of_week"])
+                )
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+                    new_start_time = st.time_input(
+                        "Start time",
+                        value=__import__("datetime").time.fromisoformat(
+                            selected_entry["start_time"]
+                        )
+                    )
+
+                with col2:
+                    new_end_time = st.time_input(
+                        "End time",
+                        value=__import__("datetime").time.fromisoformat(
+                            selected_entry["end_time"]
+                        )
+                    )
+
+                new_classroom = st.text_input(
+                    "Classroom",
+                    value=selected_entry["classroom"] or ""
+                )
+
+                update_submitted = st.form_submit_button(
+                    "Save timetable changes"
+                )
+
+                if update_submitted:
+
+                    if new_end_time <= new_start_time:
+
+                        st.error(
+                            "The end time must be later than the start time."
+                        )
+
+                    else:
+
+                        new_start = new_start_time.strftime("%H:%M")
+                        new_end = new_end_time.strftime("%H:%M")
+
+                        conflicts = check_schedule_conflict(
+                            student_id,
+                            new_day,
+                            new_start,
+                            new_end,
+                            exclude_schedule_id=selected_edit_id
+                        )
+
+                        if conflicts:
+
+                            st.error(
+                                "Schedule conflict detected! "
+                                "This class overlaps with:"
+                            )
+
+                            for conflict in conflicts:
+                                st.write(
+                                    f"- {conflict['course_name']}: "
+                                    f"{conflict['start_time']} - "
+                                    f"{conflict['end_time']}"
+                                )
+
+                        else:
+
+                            update_schedule(
+                                selected_edit_id,
+                                new_course_id,
+                                new_day,
+                                new_start,
+                                new_end,
+                                new_classroom.strip() or None
+                            )
+
+                            st.success(
+                                "Timetable entry updated successfully!"
+                            )
+
+                            st.rerun()
 
             # ----------------------------------
             # DELETE A CLASS

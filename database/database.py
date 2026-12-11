@@ -417,16 +417,49 @@ def delete_schedule(schedule_id):
     return deleted
 
 
-def check_schedule_conflict(student_id, day_of_week, start_time, end_time):
+def update_schedule(schedule_id, course_id, day_of_week,
+                    start_time, end_time, classroom=None):
     """
-    Checks whether a new timetable entry overlaps
-    with another class belonging to the same student.
+    Updates an existing timetable entry.
+    Returns True if the entry was updated, False otherwise.
     """
 
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("""
+        UPDATE schedules
+        SET course_id = ?,
+            day_of_week = ?,
+            start_time = ?,
+            end_time = ?,
+            classroom = ?
+        WHERE id = ?
+    """, (course_id, day_of_week, start_time,
+          end_time, classroom, schedule_id))
+
+    connection.commit()
+
+    updated = cursor.rowcount > 0
+
+    connection.close()
+
+    return updated
+
+
+def check_schedule_conflict(student_id, day_of_week, start_time, end_time,
+                            exclude_schedule_id=None):
+    """
+    Checks whether a timetable entry overlaps
+    with another class belonging to the same student.
+
+    An existing schedule entry can be excluded when updating a class.
+    """
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    query = """
         SELECT
             courses.course_name,
             schedules.start_time,
@@ -437,7 +470,15 @@ def check_schedule_conflict(student_id, day_of_week, start_time, end_time):
           AND schedules.day_of_week = ?
           AND schedules.start_time < ?
           AND schedules.end_time > ?
-    """, (student_id, day_of_week, end_time, start_time))
+    """
+
+    params = [student_id, day_of_week, end_time, start_time]
+
+    if exclude_schedule_id is not None:
+        query += " AND schedules.id != ?"
+        params.append(exclude_schedule_id)
+
+    cursor.execute(query, params)
 
     conflicts = cursor.fetchall()
 
