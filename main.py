@@ -1,4 +1,6 @@
 import streamlit as st
+from src.memory import get_student_context
+from src.llm import generate_response
 
 from database.database import (
     init_db,
@@ -916,23 +918,71 @@ elif section == "My Schedule":
 # AI ASSISTANT
 # ==========================================
 
+
 elif section == "AI Assistant":
+    st.title("AI Erasmus Assistant")
 
-    st.header(" AI Assistant")
-
-    st.info(
-        "The connection with the LLM is under development."
+    st.write(
+        "Ask me about your courses, ECTS, preferences or university timetable."
     )
 
-    message = st.chat_input("Ask your Erasmus assistant...")
+    # Initialize chat history
+    if "chat_history" not in st.session_state:
+        st.session_state.chat_history = []
 
-    if message:
+    # Display previous messages
+    for message in st.session_state.chat_history:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
 
-        st.chat_message("user").write(message)
+    # Receive a new question
+    user_message = st.chat_input("Write your question here...")
 
-        st.chat_message("assistant").write(
-            "The AI assistant will be connected in a future development step."
-        )
+    if user_message:
+
+        # Display and save the user's question
+        st.session_state.chat_history.append({
+            "role": "user",
+            "content": user_message
+        })
+
+        with st.chat_message("user"):
+            st.markdown(user_message)
+
+        # Generate the assistant's answer
+        with st.chat_message("assistant"):
+
+            with st.spinner("Thinking..."):
+
+                try:
+                    if st.session_state.student is None:
+                        raise ValueError(
+                            "Please log in before using the AI Assistant."
+                        )
+
+                    student_id = st.session_state.student["id"]
+
+                    student_context = get_student_context(student_id)
+
+                    if student_context is None:
+                        raise ValueError(
+                            "Student information could not be found."
+                        )
+
+                    answer = generate_response(
+                        user_message,
+                        student_context
+                    )
+
+                    st.markdown(answer)
+
+                    st.session_state.chat_history.append({
+                        "role": "assistant",
+                        "content": answer
+                    })
+
+                except Exception as e:
+                    st.error(f"An error occurred: {e}")
 
 
 # ==========================================
