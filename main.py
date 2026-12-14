@@ -1,6 +1,6 @@
 import streamlit as st
 from src.memory import get_student_context
-from src.llm import generate_response
+from src.agent import run_agent
 
 from database.database import (
     init_db,
@@ -969,8 +969,9 @@ elif section == "AI Assistant":
                             "Student information could not be found."
                         )
 
-                    answer = generate_response(
+                    answer = run_agent(
                         user_message,
+                        st.session_state.student["id"],
                         student_context
                     )
 
